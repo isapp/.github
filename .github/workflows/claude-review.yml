@@ -61,6 +61,8 @@ concurrency:
 
 jobs:
   review:
+    # A base-image pin bump is one generated line already covered by the build and scan.
+    if: github.event.pull_request.user.login != 'isapp-base-image-bump[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
