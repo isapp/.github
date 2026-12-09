@@ -63,7 +63,7 @@ jobs:
   review:
     # A base-image pin bump is one generated line already covered by the build and scan.
     if: github.event.pull_request.user.login != 'isapp-base-image-bump[bot]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_PR_HELPERS && vars.RUNNER_PR_HELPERS != 'default' && vars.RUNNER_PR_HELPERS || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
       # Network egress control, audit mode. MUST be the job's first step so
@@ -81,6 +81,7 @@ jobs:
       # that list against endpoint drift; capture the baseline from a real
       # run's audit log first.
       - name: Harden runner egress
+        if: ${{ runner.environment == 'github-hosted' }}
         uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2.20.0
         with:
           egress-policy: audit
@@ -91,12 +92,22 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
 
+      # The cluster runner image bakes Claude Code and sets CLAUDE_CODE_EXECUTABLE. A container env
+      # var is not visible to a `with:` expression, so it goes through a step output. Empty (any other
+      # runner, or an image without it) means the action installs Claude Code as before.
+      - name: Find baked Claude Code
+        id: claude
+        run: |
+          p="${CLAUDE_CODE_EXECUTABLE:-}"
+          if [ -n "$p" ] && [ -x "$p" ]; then echo "path=$p" >> "$GITHUB_OUTPUT"; fi
+
       - name: Run Claude Code Review
         uses: anthropics/claude-code-action@v1
         env:
           GITHUB_EVENT_NAME: pull_request
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          path_to_claude_code_executable: ${{ steps.claude.outputs.path }}
           allowed_bots: "aikido-autofix-us,blacksmith-sh,dependabot,renovate,ht-translation-pr-bot"
           use_sticky_comment: true
           prompt: |
